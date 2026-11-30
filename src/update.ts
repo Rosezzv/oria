@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, realpathSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -182,23 +182,48 @@ export function isPathInside(base: string, target: string): boolean {
   return rel === '' || (rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel));
 }
 
+function hasExactChild(dir: string, name: string): boolean {
+  try {
+    return readdirSync(dir).includes(name);
+  } catch {
+    return false;
+  }
+}
+
+function isVaultInternalDir(oriaDir: string): boolean {
+  return (
+    existsSync(join(oriaDir, 'coordination.sqlite')) ||
+    existsSync(join(oriaDir, 'state.sqlite')) ||
+    existsSync(join(oriaDir, 'backups')) ||
+    existsSync(join(oriaDir, 'staging')) ||
+    existsSync(join(oriaDir, 'recovered')) ||
+    existsSync(join(oriaDir, 'replacement'))
+  );
+}
+
 function isInsideAnyVaultTree(candidateDir: string): boolean {
   let current = safeRealpath(candidateDir);
   while (true) {
-    const hasOria = existsSync(join(current, '.oria'));
-    const hasLibrary = existsSync(join(current, 'library'));
-    const hasCoordination = existsSync(join(current, '.oria', 'coordination.sqlite'));
+    const oriaDir = join(current, '.oria');
+    const hasVaultInternal = existsSync(oriaDir) && isVaultInternalDir(oriaDir);
     const hasManifest = existsSync(join(current, 'oria-manifest.json'));
-    // Any directory that is an ORIA vault root (has both .oria and library, or coordination.sqlite, or manifest)
-    if ((hasOria && hasLibrary) || hasCoordination || hasManifest) {
+    const hasExactLibrary = hasExactChild(current, 'library');
+    const hasLibraryMarkers = hasExactLibrary && (
+      existsSync(join(current, 'library', 'projects')) ||
+      existsSync(join(current, 'library', '.oria-history'))
+    );
+    // Recognize a real ORIA vault root without misidentifying macOS home directories (~/.oria + ~/Library).
+    if (hasVaultInternal || hasManifest || hasLibraryMarkers) {
       return true;
     }
     const parent = dirname(current);
     if (parent === current) return false;
-    const baseName = current.slice(parent.length).replace(/^[\\/]+/, '').toLowerCase();
-    // Explicitly reject any path inside a vault's `library/` subtree even before `.oria` is initialized.
-    if (baseName === 'library' && (existsSync(join(parent, '.oria')) ||
-      existsSync(join(current, 'projects')) || existsSync(join(current, '.oria-history')))) {
+    const baseName = current.slice(parent.length).replace(/^[\\/]+/, '');
+    if (baseName === 'library' && hasExactChild(parent, 'library') && (
+      (existsSync(join(parent, '.oria')) && isVaultInternalDir(join(parent, '.oria'))) ||
+      existsSync(join(current, 'projects')) ||
+      existsSync(join(current, '.oria-history'))
+    )) {
       return true;
     }
     current = parent;

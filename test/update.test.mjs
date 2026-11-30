@@ -831,3 +831,35 @@ test('Final release-gate counterexamples: Guide never invokes Git content filter
   // Original nested vault remains completely intact (never auto-deleted).
   assert.equal(runCliJson(nestedVault, ['read', initial.id], env).revision, updated.revision);
 });
+
+test('macOS home-directory layout (~/Library + ~/.oria/vault + ~/.oria/update) is allowed while real vaults stay isolated', t => {
+  const root = fixture(t);
+  const fakeHome = join(root, 'fake-home');
+  const macLibrary = join(fakeHome, 'Library');
+  const homeVault = join(fakeHome, '.oria', 'vault');
+  const homeUpdate = join(fakeHome, '.oria', 'update');
+  mkdirSync(join(macLibrary, 'Application Support'), { recursive: true });
+  mkdirSync(homeVault, { recursive: true });
+
+  // Initialize a real vault under fakeHome/.oria/vault while fakeHome/Library exists alongside fakeHome/.oria.
+  const saved = runCliJson(homeVault, ['save', '--title', 'Home Layout Note'], { ORIA_UPDATE_DIR: homeUpdate }, 'macOS home test');
+  assert.equal(saved.created, true);
+
+  // Default sibling fakeHome/.oria/update MUST succeed even on case-insensitive macOS APFS!
+  const status = getUpdateStatus({ stateDir: homeUpdate, vaultPath: homeVault, currentVersion: '0.1.0-alpha.4' });
+  assert.equal(status.consent, 'undecided');
+  const enabled = setUpdateConsent(true, 'preview', { stateDir: homeUpdate, vaultPath: homeVault, currentVersion: '0.1.0-alpha.4' });
+  assert.equal(enabled.auto_check_enabled, true);
+
+  // Real vault interior and another vault's library/projects remain strictly blocked.
+  assert.throws(
+    () => getUpdateStatus({ stateDir: join(homeVault, 'library', 'upd'), vaultPath: join(root, 'other-vault') }),
+    /outside all ORIA vault/i,
+  );
+  const uninitVault = join(root, 'uninit-vault');
+  mkdirSync(join(uninitVault, 'library', 'projects'), { recursive: true });
+  assert.throws(
+    () => getUpdateStatus({ stateDir: join(uninitVault, 'library', 'upd'), vaultPath: homeVault }),
+    /outside all ORIA vault/i,
+  );
+});

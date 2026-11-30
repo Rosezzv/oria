@@ -2,6 +2,11 @@
 
 All notable public releases of ORIA are documented in this file.
 
+## [v0.1.0-alpha.4] - macOS Update State Path Hotfix
+
+- Fix a case-insensitive macOS APFS false positive in update state isolation (`src/update.ts`) where a user's home directory containing both `~/Library` and `~/.oria` was misidentified as an ORIA vault root, causing the default `~/.oria/update` directory to fail with `UNSAFE_PATH`.
+- Tighten ancestor vault detection to check real ORIA vault markers (`.oria/coordination.sqlite`, `state.sqlite`, `backups`, `staging`, `recovered`, `replacement`, `oria-manifest.json`, or exact lowercase `library/` containing `projects/` or `.oria-history/`) while preserving full cross-vault and ZIP isolation.
+
 ## [v0.1.0-alpha.3] - Update Awareness & Guided Upgrade
 
 - **Unified Update Detection (`src/semver.ts`, `src/update.ts`)**: Shared by CLI and MCP with zero-dependency strict SemVer 2.0.0 comparison (BigInt core & numeric prerelease ordering: `alpha.10 > alpha.9`, `alpha < beta < rc < stable`), `stable` / `preview` channels, single-page automatic checks (latest 30 releases) and bounded same-origin manual pagination (up to 5 pages / 150 releases, retaining best per-channel releases), single-page URL-bound ETag caching, draft exclusion, prerelease-flag mismatch guards, downgrade refusal, and explicit availability status (`update_available`, `up_to_date`, `no_eligible_release`, `check_failed`, `not_checked`).
